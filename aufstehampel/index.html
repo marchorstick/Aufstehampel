@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Schäfchen">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Aufstehampel</title>
+<meta name="claude:search" content="Aufstehampel für Kinder als Vollbild-Web-App für ein altes Handy im Querformat. Nachts schwarz, morgens blendet ein gedimmtes Rot mit schlafendem Schaf ein, zur Aufstehzeit wird der Bildschirm grün und das Schaf wacht auf. Uhr oben rechts, Zeiten und Helligkeit in versteckten Einstellungen. Auch bekannt als Kinderwecker, Schlaftrainer oder Okay-to-wake-Uhr.">
+<style>
+  :root { --stage: 0; --clock: .25; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #stage {
+    position: fixed; inset: 0; opacity: var(--stage);
+    transition: opacity 1.5s linear, background-color 3s ease;
+    display: flex; align-items: center; justify-content: center;
+    background: #ff2b1c;
+  }
+  #stage.green { background: #22c55e; }
+  #sheep { height: min(78vh, 78vw); width: auto; }
+  #clock {
+    position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+    color: #fff; opacity: var(--clock); font-size: clamp(28px, 7vmin, 64px);
+    font-weight: 300; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+    padding: 6px 10px; z-index: 5;
+  }
+  #hint {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    color: #888; font-size: 14px; transition: opacity 2s; z-index: 5; text-align: center;
+  }
+
+  /* Schaf-Zustände */
+  .awake-only { display: none; }
+  #stage.green .awake-only { display: inline; }
+  #stage.green .sleep-only { display: none; }
+  .zzz { fill: #fff; font-weight: 700; opacity: 0; animation: zzz 4.5s ease-in-out infinite; }
+  .zzz.z2 { animation-delay: 1.5s; } .zzz.z3 { animation-delay: 3s; }
+  @keyframes zzz {
+    0% { opacity: 0; transform: translate(0,0) scale(.6); }
+    20% { opacity: .9; }
+    100% { opacity: 0; transform: translate(40px,-90px) scale(1.2); }
+  }
+  .breathe { transform-origin: 200px 260px; animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.025); } }
+  #stage.green .breathe { animation: hop 1.6s ease-in-out infinite; }
+  @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  .blink { transform-origin: center; transform-box: fill-box; animation: blink 5s infinite; }
+  @keyframes blink { 0%,94%,100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  .spark { fill: #fff59d; animation: spark 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .spark.s2 { animation-delay: .8s; } .spark.s3 { animation-delay: 1.6s; }
+  @keyframes spark { 0%,100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  /* Einstellungen */
+  #settings {
+    position: fixed; inset: 0; background: #111; color: #eee; z-index: 10;
+    display: none; overflow-y: auto; touch-action: pan-y;
+    padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 30px max(24px, env(safe-area-inset-left));
+  }
+  #settings.open { display: block; }
+  #settings h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 28px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         background: #1c1c1e; border-radius: 14px; padding: 12px 16px; min-height: 54px; }
+  .row label { font-size: 16px; }
+  .row small { display: block; color: #8e8e93; font-size: 12px; margin-top: 2px; }
+  input[type=time] { background: #2c2c2e; color: #fff; border: 0; border-radius: 10px; padding: 8px 10px; font-size: 18px; font-family: inherit; }
+  input[type=range] { width: 140px; accent-color: #34c759; }
+  input[type=checkbox] { width: 24px; height: 24px; accent-color: #34c759; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  button { font: inherit; font-size: 16px; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c2c2e; color: #fff; }
+  button.primary { background: #34c759; color: #000; font-weight: 600; }
+  #err { color: #ff6961; margin-top: 12px; min-height: 1em; }
+  #info { color: #8e8e93; font-size: 13px; margin-top: 18px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <svg id="sheep" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Zzz (schläft) -->
+    <g class="sleep-only">
+      <text class="zzz z1" x="300" y="120" font-size="30">z</text>
+      <text class="zzz z2" x="312" y="110" font-size="38">z</text>
+      <text class="zzz z3" x="322" y="100" font-size="46">Z</text>
+    </g>
+    <!-- Funkeln (wach) -->
+    <g class="awake-only">
+      <path class="spark s1" d="M60 90 l6 16 16 6 -16 6 -6 16 -6 -16 -16 -6 16 -6z"/>
+      <path class="spark s2" d="M330 70 l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5z"/>
+      <path class="spark s3" d="M345 300 l4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4z"/>
+    </g>
+    <g class="breathe">
+      <!-- Wolle -->
+      <g fill="#ffffff">
+        <circle cx="200" cy="120" r="58"/>
+        <circle cx="140" cy="140" r="50"/><circle cx="260" cy="140" r="50"/>
+        <circle cx="110" cy="195" r="44"/><circle cx="290" cy="195" r="44"/>
+        <circle cx="150" cy="95" r="38"/><circle cx="250" cy="95" r="38"/>
+        <circle cx="115" cy="255" r="36"/><circle cx="285" cy="255" r="36"/>
+      </g>
+      <!-- Ohren -->
+      <g class="sleep-only">
+        <ellipse cx="88" cy="250" rx="42" ry="20" fill="#5a4640" transform="rotate(25 88 250)"/>
+        <ellipse cx="92" cy="250" rx="28" ry="10" fill="#f4a3a8" transform="rotate(25 92 250)"/>
+        <ellipse cx="312" cy="250" rx="42" ry="20" fill="#5a4640" transform="rotate(-25 312 250)"/>
+        <ellipse cx="308" cy="250" rx="28" ry="10" fill="#f4a3a8" transform="rotate(-25 308 250)"/>
+      </g>
+      <g class="awake-only">
+        <ellipse cx="88" cy="215" rx="42" ry="20" fill="#5a4640" transform="rotate(-15 88 215)"/>
+        <ellipse cx="92" cy="215" rx="28" ry="10" fill="#f4a3a8" transform="rotate(-15 92 215)"/>
+        <ellipse cx="312" cy="215" rx="42" ry="20" fill="#5a4640" transform="rotate(15 312 215)"/>
+        <ellipse cx="308" cy="215" rx="28" ry="10" fill="#f4a3a8" transform="rotate(15 308 215)"/>
+      </g>
+      <!-- Gesicht -->
+      <ellipse cx="200" cy="245" rx="82" ry="98" fill="#5a4640"/>
+      <!-- Stirnlocke -->
+      <g fill="#ffffff">
+        <circle cx="168" cy="160" r="28"/><circle cx="200" cy="150" r="31"/><circle cx="232" cy="160" r="28"/>
+      </g>
+      <!-- Bäckchen -->
+      <ellipse cx="148" cy="285" rx="18" ry="11" fill="#ff8fa3" opacity=".7"/>
+      <ellipse cx="252" cy="285" rx="18" ry="11" fill="#ff8fa3" opacity=".7"/>
+
+      <!-- Augen schlafend -->
+      <g class="sleep-only" stroke="#fff4e6" stroke-width="6" stroke-linecap="round" fill="none">
+        <path d="M145 238 Q165 256 185 238"/>
+        <path d="M215 238 Q235 256 255 238"/>
+        <path d="M150 246 l-6 8 M165 251 v9 M180 246 l6 8" stroke-width="4"/>
+        <path d="M220 246 l-6 8 M235 251 v9 M250 246 l6 8" stroke-width="4"/>
+      </g>
+      <!-- Augen wach -->
+      <g class="awake-only">
+        <g class="blink">
+          <circle cx="165" cy="238" r="20" fill="#fff"/>
+          <circle cx="235" cy="238" r="20" fill="#fff"/>
+          <circle cx="168" cy="241" r="11" fill="#1e1612"/>
+          <circle cx="238" cy="241" r="11" fill="#1e1612"/>
+          <circle cx="172" cy="236" r="4" fill="#fff"/>
+          <circle cx="242" cy="236" r="4" fill="#fff"/>
+        </g>
+      </g>
+
+      <!-- Nase -->
+      <ellipse cx="200" cy="282" rx="15" ry="10" fill="#2e2420"/>
+      <!-- Mund -->
+      <path class="sleep-only" d="M188 306 Q200 314 212 306" stroke="#2e2420" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <g class="awake-only">
+        <path d="M172 302 Q200 336 228 302 Z" fill="#2e2420"/>
+        <path d="M186 316 Q200 330 214 316 Q200 322 186 316Z" fill="#ff8fa3"/>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<div id="clock">--:--</div>
+<div id="hint">Einstellungen: Uhrzeit 2 Sekunden gedrückt halten</div>
+
+<div id="settings">
+  <h1>Aufstehampel · Einstellungen</h1>
+  <div class="grid">
+    <div class="row"><label>Aufstehzeit<small>Bildschirm wird grün, Schaf ist wach</small></label><input type="time" id="wake"></div>
+    <div class="row"><label>Rot ab<small>voll rot, Schaf schläft</small></label><input type="time" id="red"></div>
+    <div class="row"><label>Einblenden ab<small>Rot wird langsam heller</small></label><input type="time" id="fade"></div>
+    <div class="row"><label>Grün bis<small>danach wieder schwarz</small></label><input type="time" id="end"></div>
+    <div class="row"><label>Wochenende anders<small>Sa + So: alles verschiebt sich</small></label><input type="checkbox" id="weOn"></div>
+    <div class="row"><label>Aufstehzeit Wochenende</label><input type="time" id="weWake"></div>
+    <div class="row"><label>Helligkeit Ampel<small id="brightVal"></small></label><input type="range" id="bright" min="5" max="100" step="5"></div>
+    <div class="row"><label>Helligkeit Uhr<small id="clockVal"></small></label><input type="range" id="clockB" min="0" max="80" step="5"></div>
+  </div>
+  <div id="err"></div>
+  <div class="btns">
+    <button class="primary" id="save">Speichern</button>
+    <button id="cancel">Abbrechen</button>
+    <button data-demo="fade">Vorschau Einblenden</button>
+    <button data-demo="red">Vorschau Rot</button>
+    <button data-demo="green">Vorschau Grün</button>
+  </div>
+  <div id="info">
+    Tipp fürs iPhone: Display-Helligkeit im Kontrollzentrum ganz runter, «Automatische Sperre» auf «Nie», True Tone/Night Shift nach Geschmack.
+    Mit «Geführter Zugriff» (Bedienungshilfen) kann dein Sohn die App nicht verlassen.
+  </div>
+</div>
+
+<script>
+(function () {
+  const DEF = { wake: "06:00", red: "05:00", fade: "04:00", end: "08:00", weOn: false, weWake: "07:00", bright: 40, clockB: 25 };
+  let cfg = Object.assign({}, DEF);
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem("aufstehampel") || "{}")); } catch (e) {}
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), clock = $("clock"), settings = $("settings");
+  const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const pad = n => String(n).padStart(2, "0");
+  let demo = null, demoUntil = 0;
+
+  function phase(now) {
+    if (demo && Date.now() < demoUntil) {
+      if (demo === "fade") return { kind: "red", level: ((Date.now() % 8000) / 8000) };
+      return { kind: demo, level: 1 };
+    }
+    demo = null;
+    const day = now.getDay();
+    const shift = (cfg.weOn && (day === 0 || day === 6)) ? toMin(cfg.weWake) - toMin(cfg.wake) : 0;
+    const m = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    const fade = toMin(cfg.fade) + shift, red = toMin(cfg.red) + shift,
+          wake = toMin(cfg.wake) + shift, end = toMin(cfg.end) + shift;
+    if (m >= wake && m < end) return { kind: "green", level: 1 };
+    if (m >= red && m < wake) return { kind: "red", level: 1 };
+    if (m >= fade && m < red) return { kind: "red", level: (m - fade) / Math.max(1, red - fade) };
+    return { kind: "night", level: 0 };
+  }
+
+  function tick() {
+    const now = new Date();
+    clock.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    const p = phase(now);
+    stage.classList.toggle("green", p.kind === "green");
+    // sanfte Kurve, damit das Rot unten sehr langsam beginnt
+    const lvl = p.kind === "night" ? 0 : Math.pow(p.level, 1.6);
+    document.documentElement.style.setProperty("--stage", (lvl * cfg.bright / 100).toFixed(3));
+    document.documentElement.style.setProperty("--clock", (cfg.clockB / 100).toFixed(2));
+  }
+  tick(); setInterval(tick, 1000);
+
+  // Hinweis kurz zeigen
+  setTimeout(() => { $("hint").style.opacity = 0; }, 6000);
+
+  // Bildschirm wach halten (wo unterstützt)
+  let lock = null;
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => lock = null); } } catch (e) {}
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+  document.addEventListener("touchend", keepAwake, { passive: true });
+
+  // Einstellungen: lange auf die Uhr drücken
+  let pressT = null;
+  const startPress = e => { e.preventDefault(); pressT = setTimeout(openSettings, 2000); };
+  const endPress = () => clearTimeout(pressT);
+  clock.addEventListener("touchstart", startPress, { passive: false });
+  clock.addEventListener("touchend", endPress); clock.addEventListener("touchcancel", endPress);
+  clock.addEventListener("mousedown", startPress); clock.addEventListener("mouseup", endPress); clock.addEventListener("mouseleave", endPress);
+
+  function fill() {
+    ["wake", "red", "fade", "end", "weWake"].forEach(k => $(k).value = cfg[k]);
+    $("weOn").checked = !!cfg.weOn;
+    $("bright").value = cfg.bright; $("clockB").value = cfg.clockB;
+    labels();
+  }
+  function labels() { $("brightVal").textContent = $("bright").value + " %"; $("clockVal").textContent = $("clockB").value + " %"; }
+  $("bright").oninput = labels; $("clockB").oninput = labels;
+
+  function openSettings() { fill(); $("err").textContent = ""; settings.classList.add("open"); }
+  function closeSettings() { settings.classList.remove("open"); }
+
+  // Aufstehzeit ändern -> Rot/Einblenden/Ende verschieben sich mit
+  let lastWake = null;
+  $("wake").addEventListener("focus", () => lastWake = $("wake").value);
+  $("wake").addEventListener("change", () => {
+    if (!lastWake || !$("wake").value) return;
+    const d = toMin($("wake").value) - toMin(lastWake);
+    ["red", "fade", "end"].forEach(k => {
+      let v = (toMin($(k).value) + d + 1440) % 1440;
+      $(k).value = pad(Math.floor(v / 60)) + ":" + pad(v % 60);
+    });
+    lastWake = $("wake").value;
+  });
+
+  $("save").onclick = () => {
+    const n = {
+      wake: $("wake").value, red: $("red").value, fade: $("fade").value, end: $("end").value,
+      weOn: $("weOn").checked, weWake: $("weWake").value,
+      bright: +$("bright").value, clockB: +$("clockB").value
+    };
+    if ([n.wake, n.red, n.fade, n.end, n.weWake].some(v => !v)) { $("err").textContent = "Bitte alle Zeiten ausfüllen."; return; }
+    if (!(toMin(n.fade) <= toMin(n.red) && toMin(n.red) <= toMin(n.wake) && toMin(n.wake) < toMin(n.end))) {
+      $("err").textContent = "Reihenfolge muss sein: Einblenden ≤ Rot ≤ Aufstehzeit < Grün bis."; return;
+    }
+    cfg = n;
+    try { localStorage.setItem("aufstehampel", JSON.stringify(cfg)); } catch (e) {}
+    closeSettings(); tick();
+  };
+  $("cancel").onclick = closeSettings;
+  document.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => {
+    demo = b.dataset.demo; demoUntil = Date.now() + 10000; closeSettings(); tick();
+    clearInterval(window._demoT); window._demoT = setInterval(tick, 100);
+    setTimeout(() => clearInterval(window._demoT), 10200);
+  });
+})();
+</script>
+</body>
+</html>
