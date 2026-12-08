@@ -1,0 +1,6 @@
+# Aufstehampel is a plain static site (HTML, inline CSS/JS, PNG icons, web
+# manifest) with no framework, dependencies or build step. Netlify just needs
+# to publish the "aufstehampel" folder as the site root.
+[build]
+  publish = "aufstehampel"
+  command = ""
