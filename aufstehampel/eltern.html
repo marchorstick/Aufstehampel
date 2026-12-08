@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Babyphone">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="eltern.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Babyphone</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #eee; font-family: Helvetica, "Helvetica Neue", Arial, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  #top { padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+         display: flex; align-items: center; gap: 10px; }
+  #status { flex: 1; font-size: 15px; line-height: 1.35; }
+  #route { display: block; color: #8e8e93; font-size: 12px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; background: #8e8e93; margin-right: 6px; }
+  .dot.on { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff453a; }
+  #stage { position: relative; flex: 1; min-height: 0; background: #0b0b0b; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  #center img { width: 96px; height: 96px; border-radius: 22px; }
+  .hint { color: #8e8e93; font-size: 14px; max-width: 380px; line-height: 1.45; }
+  #panel { padding: 14px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+           background: #161618; display: grid; gap: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .row label { font-size: 16px; }
+  .row small { display: block; color: #8e8e93; font-size: 12px; margin-top: 2px; }
+  button { font: inherit; font-size: 16px; border: 0; border-radius: 12px; padding: 11px 16px; background: #2c2c2e; color: #fff; min-height: 44px; }
+  button.primary { background: #34c759; color: #000; font-weight: 600; }
+  .sw { position: relative; width: 56px; height: 34px; flex: none; }
+  .sw input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; z-index: 1; }
+  .sw span { position: absolute; inset: 0; background: #3a3a3c; border-radius: 17px; transition: background .2s; }
+  .sw span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 28px; height: 28px; background: #fff; border-radius: 14px; transition: transform .2s; }
+  .sw input:checked + span { background: #34c759; } .sw input:checked + span::after { transform: translateX(22px); }
+  .sw input:disabled + span { opacity: .4; }
+  input[type=range] { width: 100%; accent-color: #ff9f0a; margin: 0; }
+  .meter { position: relative; height: 12px; background: #2c2c2e; border-radius: 6px; overflow: hidden; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #34c759; border-radius: 6px; transition: width .2s; }
+  .meter b { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #ff9f0a; }
+  #codeBox { display: none; gap: 8px; }
+  #codeBox input { font: inherit; font-size: 16px; padding: 10px; border-radius: 10px; border: 0; background: #2c2c2e; color: #fff; width: 220px; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { flex-direction: row; flex-wrap: wrap; }
+    #top { width: 100%; padding-bottom: 4px; }
+    #stage { flex: 1 1 60%; height: calc(100dvh - 60px); }
+    #panel { flex: 0 0 300px; align-content: start; overflow-y: auto; height: calc(100dvh - 60px); }
+  }
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="status"><span class="dot"></span>nicht verbunden<span id="route"></span></div>
+  <button id="sound" class="primary" style="display:none">Ton an</button>
+</div>
+
+<div id="stage">
+  <video id="v" playsinline autoplay muted></video>
+  <div id="center">
+    <img src="icon-180.png" alt="">
+    <button class="primary" id="go">Verbinden</button>
+    <div id="codeBox"><input id="code" placeholder="Code, z. B. schaf-…" autocapitalize="off" autocomplete="off"><button id="saveCode">OK</button></div>
+    <div class="hint" id="hint">Funktioniert nur im gleichen WLAN wie die Ampel. Bild und Ton laufen direkt von iPhone zu iPhone, nie übers Internet.</div>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="row">
+    <label>Babyphone aktiv<small id="activeTxt">–</small></label>
+    <div class="sw"><input type="checkbox" id="active" disabled><span></span></div>
+  </div>
+  <div>
+    <div class="row" style="margin-bottom:8px"><label>Alarm-Schwelle <span id="thrVal">–</span><small>grün = Pegel im Kinderzimmer, orange = Schwelle</small></label></div>
+    <input type="range" id="thr" min="10" max="95" step="1" disabled>
+    <div class="meter" style="margin-top:10px"><i id="lvl"></i><b id="thrMark" style="left:55%"></b></div>
+  </div>
+</div>
+
+<script src="local-only.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const v = $("v");
+  let code = decodeURIComponent(location.hash.slice(1));
+  try { if (code) localStorage.setItem("babyphoneCode", code); else code = localStorage.getItem("babyphoneCode") || ""; } catch (e) {}
+  let peer = null, conn = null, call = null, ctx = null, silent = null, wanted = false, retryT = null, lock = null;
+  let remote = { active: false, running: false, thr: 55 }, dragging = false;
+
+  function status(cls, txt, route) {
+    const s = $("status"); s.textContent = "";
+    const d = document.createElement("span"); d.className = "dot " + cls;
+    const r = document.createElement("span"); r.id = "route"; r.textContent = route || "";
+    s.append(d, document.createTextNode(txt), r);
+  }
+  if (!code) { $("codeBox").style.display = "flex"; $("go").style.display = "none"; }
+  $("saveCode").onclick = () => {
+    code = $("code").value.trim().replace(/^.*#/, ""); if (!code) return;
+    try { localStorage.setItem("babyphoneCode", code); } catch (e) {}
+    $("codeBox").style.display = "none"; silentStream(); connect();
+  };
+
+  function silentStream() {
+    // PeerJS vereinbart nur die Spuren, die der Anrufer mitschickt.
+    // Darum: stumme Tonspur + winziges schwarzes Bild, damit Ton UND Kamera der Ampel ankommen.
+    if (silent) return silent;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = ctx || new AC();
+    const tracks = ctx.createMediaStreamDestination().stream.getAudioTracks();
+    try {
+      const cv = document.createElement("canvas"); cv.width = 16; cv.height = 16;
+      const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 16, 16);
+      const vs = cv.captureStream(1); tracks.push(...vs.getVideoTracks());
+      setInterval(() => g.fillRect(0, 0, 16, 16), 1000);
+    } catch (e) {}
+    silent = new MediaStream(tracks);
+    return silent;
+  }
+  function scheduleRetry(ms) {
+    clearTimeout(retryT);
+    if (wanted && document.visibilityState === "visible") retryT = setTimeout(connect, ms);
+  }
+  function showCenter(text, btn) {
+    $("center").style.display = ""; $("hint").textContent = text;
+    $("go").style.display = btn && code ? "" : "none"; if (btn) $("go").textContent = btn;
+  }
+
+  function connect() {
+    if (!window.Peer) { status("err", "Verbindungs-Bibliothek nicht geladen"); scheduleRetry(5000); return; }
+    wanted = true; status("warn", "verbinde …");
+    if (ctx) ctx.resume().catch(() => {});
+    if (!peer || peer.destroyed) {
+      peer = new Peer({ config: window.LOCAL_ONLY.ICE });
+      peer.on("open", openControl);
+      peer.on("disconnected", () => { if (!peer.destroyed) peer.reconnect(); });
+      peer.on("error", e => {
+        if (e.type === "peer-unavailable") { status("err", "Ampel nicht erreichbar"); showCenter("Ist das Babyphone auf der Ampel eingerichtet und die App offen?", "Nochmal versuchen"); }
+        else { status("err", "Verbindungsfehler (" + e.type + ")"); showCenter("Bitte nochmal versuchen.", "Nochmal versuchen"); }
+        scheduleRetry(8000);
+      });
+    } else if (peer.open) openControl();
+  }
+
+  function openControl() {
+    if (conn && conn.open) return;
+    conn = peer.connect(code, { serialization: "json", reliable: true });
+    const t = setTimeout(() => {
+      if (conn && !conn.open) {
+        status("err", "Keine direkte Verbindung");
+        showCenter("Die Ampel ist nur im gleichen WLAN erreichbar. Bist du zu Hause im WLAN?", "Nochmal versuchen");
+        try { conn.close(); } catch (e) {} scheduleRetry(10000);
+      }
+    }, 15000);
+    conn.on("open", () => { clearTimeout(t); setControls(true); });
+    conn.on("data", onData);
+    conn.on("close", () => { setControls(false); status("warn", "Verbindung beendet"); showCenter("Verbindung zur Ampel getrennt.", "Neu verbinden"); scheduleRetry(4000); });
+    conn.on("error", () => {});
+  }
+
+  function onData(d) {
+    if (!d) return;
+    if (d.t === "state") {
+      remote = d;
+      $("active").checked = !!d.active; $("activeTxt").textContent = d.active ? (d.running ? "läuft" : "startet …") : "pausiert – kein Mikrofon, keine Kamera, kein Alarm";
+      if (!dragging) { $("thr").value = d.thr; $("thrVal").textContent = "(" + d.thr + ")"; $("thrMark").style.left = d.thr + "%"; }
+      if (d.running) { if (!call || !call.open) startCall(); }
+      else {
+        if (call) { try { call.close(); } catch (e) {} call = null; }
+        v.srcObject = null; $("lvl").style.width = "0";
+        status("warn", "verbunden · Babyphone pausiert");
+        showCenter(d.active ? "Babyphone startet auf der Ampel …" : "Babyphone ist pausiert. Mit dem Schalter einschalten.", null);
+      }
+    } else if (d.t === "lvl") {
+      $("lvl").style.width = (d.running ? d.v : 0) + "%";
+      $("activeTxt").textContent = !d.running ? $("activeTxt").textContent
+        : d.audio && d.audio !== "running" ? "Ton wartet: einmal auf das Ampel-iPhone tippen" : "läuft";
+    }
+  }
+
+  function startCall() {
+    if (call) { try { call.close(); } catch (e) {} }
+    call = peer.call(code, silentStream());
+    if (!call) return;
+    const me = call;
+    call.on("stream", s => {
+      if (me !== call) return;
+      if (v.srcObject !== s) v.srcObject = s;
+      $("center").style.display = "none";
+      v.muted = false;
+      v.play().then(() => { $("sound").style.display = "none"; })
+        .catch(() => { v.muted = true; v.play().catch(() => {}); $("sound").style.display = ""; });
+      setTimeout(() => { if (v.paused) { v.muted = true; v.play().catch(() => {}); $("sound").style.display = ""; } }, 1500);
+      status("on", "live · Kinderzimmer"); keepAwake(); setTimeout(showRoute, 1500);
+    });
+    call.on("close", () => { if (me === call) { call = null; if (remote.running && conn && conn.open) setTimeout(startCall, 2000); } });
+    const pc = call.peerConnection;
+    if (pc) pc.addEventListener("iceconnectionstatechange", () => {
+      if (pc.iceConnectionState === "failed") { status("err", "Bild nur im gleichen WLAN"); }
+    });
+  }
+
+  async function showRoute() {        // zeigt, über welche Adresse das Bild läuft (Beweis: lokal)
+    try {
+      const pc = call && call.peerConnection; if (!pc) return;
+      const st = await pc.getStats(); let pair = null; const cands = {};
+      st.forEach(r => {
+        if (r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId) || pair;
+        if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded" && !pair) pair = r;
+        if (r.type === "remote-candidate" || r.type === "local-candidate") cands[r.id] = r;
+      });
+      if (!pair) return;
+      const rc = cands[pair.remoteCandidateId] || {};
+      const addr = rc.address || rc.ip || "?";
+      const host = rc.candidateType === "host";
+      const hidden = !rc.address && !rc.ip;
+      if (host && hidden) status("on", "live · direkt im WLAN", "Adresse von Safari verborgen · nur Heimnetz-Adressen zugelassen");
+      else if (host && window.LOCAL_ONLY.isLocal(addr)) status("on", "live · direkt im WLAN", "Ampel-Adresse: " + addr);
+      else status("err", "Achtung: unerwartete Route", "Ampel-Adresse: " + addr + " (" + (rc.candidateType || "?") + ")");
+    } catch (e) {}
+  }
+
+  function setControls(on) { $("active").disabled = !on; $("thr").disabled = !on; if (!on) $("lvl").style.width = "0"; }
+  const send = m => { if (conn && conn.open) conn.send(m); };
+  $("active").onchange = () => send({ t: "set", active: $("active").checked });
+  $("thr").addEventListener("input", () => { dragging = true; $("thrVal").textContent = "(" + $("thr").value + ")"; $("thrMark").style.left = $("thr").value + "%"; });
+  $("thr").addEventListener("change", () => { dragging = false; send({ t: "set", thr: +$("thr").value }); });
+
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => lock = null); } } catch (e) {}
+  }
+  $("go").onclick = () => { silentStream(); connect(); };
+  if (code) { $("go").style.display = "none"; $("hint").textContent = "Verbinde mit der Ampel …"; silentStream(); connect(); }
+  $("sound").onclick = () => { v.muted = false; v.play().catch(() => {}); $("sound").style.display = "none"; };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && wanted) { keepAwake(); if (!conn || !conn.open) connect(); }
+  });
+  window.addEventListener("hashchange", () => {
+    const c = decodeURIComponent(location.hash.slice(1));
+    if (c) { code = c; try { localStorage.setItem("babyphoneCode", c); } catch (e) {} }
+  });
+}
+</script>
+</body>
+</html>

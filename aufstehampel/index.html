@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Schäfchen">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Aufstehampel</title>
+<meta name="claude:search" content="Aufstehampel für Kinder als Vollbild-Web-App für ein altes Handy im Querformat. Nachts schwarz, morgens blendet ein gedimmtes Rot mit schlafendem Schaf ein, zur Aufstehzeit wird der Bildschirm grün und das Schaf wacht auf. Uhr oben rechts, Zeiten und Helligkeit in versteckten Einstellungen. Auch bekannt als Kinderwecker, Schlaftrainer oder Okay-to-wake-Uhr.">
+<style>
+  :root { --stage: 0; --clock: .25; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #stage {
+    position: fixed; inset: 0; opacity: var(--stage);
+    transition: opacity 1.5s linear, background-color 3s ease;
+    display: flex; align-items: center; justify-content: center;
+    background: #ff2b1c;
+  }
+  #stage.green { background: #22c55e; }
+  #sheep { height: min(78vh, 78vw); width: auto; }
+  #clock {
+    position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+    color: #fff; opacity: var(--clock); font-size: clamp(28px, 7vmin, 64px);
+    font-weight: 300; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+    padding: 6px 10px; z-index: 5;
+  }
+  #hint {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    color: #888; font-size: 14px; transition: opacity 2s; z-index: 5; text-align: center;
+  }
+
+  /* Schaf-Zustände */
+  .awake-only { display: none; }
+  #stage.green .awake-only { display: inline; }
+  #stage.green .sleep-only { display: none; }
+  .zzz { fill: #fff; font-weight: 700; opacity: 0; animation: zzz 4.5s ease-in-out infinite; }
+  .zzz.z2 { animation-delay: 1.5s; } .zzz.z3 { animation-delay: 3s; }
+  @keyframes zzz {
+    0% { opacity: 0; transform: translate(0,0) scale(.6); }
+    20% { opacity: .9; }
+    100% { opacity: 0; transform: translate(40px,-90px) scale(1.2); }
+  }
+  .breathe { transform-origin: 200px 260px; animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.025); } }
+  #stage.green .breathe { animation: hop 1.6s ease-in-out infinite; }
+  @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  .blink { transform-origin: center; transform-box: fill-box; animation: blink 5s infinite; }
+  @keyframes blink { 0%,94%,100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  .spark { fill: #fff59d; animation: spark 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .spark.s2 { animation-delay: .8s; } .spark.s3 { animation-delay: 1.6s; }
+  @keyframes spark { 0%,100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  .hat { display: none; }
+  #stage.xmas .hat { display: inline; }
+  #stage.xmas .zgroup { transform: translate(-255px, 50px); }
+  /* Einstellungen */
+  #settings {
+    position: fixed; inset: 0; background: #111; color: #eee; z-index: 10;
+    display: none; overflow-y: auto; touch-action: pan-y;
+    padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 30px max(24px, env(safe-area-inset-left));
+  }
+  #settings.open { display: block; }
+  #settings h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 28px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         background: #1c1c1e; border-radius: 14px; padding: 12px 16px; min-height: 54px; }
+  .row label { font-size: 16px; }
+  .row small { display: block; color: #8e8e93; font-size: 12px; margin-top: 2px; }
+  input[type=time] { background: #2c2c2e; color: #fff; border: 0; border-radius: 10px; padding: 8px 10px; font-size: 18px; font-family: inherit; }
+  input[type=range] { width: 140px; accent-color: #34c759; }
+  input[type=checkbox] { width: 24px; height: 24px; accent-color: #34c759; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  button { font: inherit; font-size: 16px; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c2c2e; color: #fff; }
+  button.primary { background: #34c759; color: #000; font-weight: 600; }
+  #settings h2 { font-size: 18px; font-weight: 600; margin: 28px 0 12px; }
+  .row input[type=text], .row select { background: #2c2c2e; color: #fff; border: 0; border-radius: 10px; padding: 9px 10px; font-size: 16px; font-family: inherit; width: 210px; }
+  .meter { position: relative; height: 14px; background: #2c2c2e; border-radius: 7px; overflow: hidden; width: 100%; margin-top: 8px; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #34c759; border-radius: 7px; }
+  .meter b { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #ff9f0a; }
+  .full { grid-column: 1 / -1; flex-direction: column; align-items: stretch; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all; color: #ccc; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; background: #8e8e93; margin-right: 6px; }
+  .dot.on { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff453a; }
+  #bpTap { position: fixed; left: 0; right: 0; bottom: 18px; text-align: center; color: #666; font-size: 15px; z-index: 6; display: none; }
+  #err { color: #ff6961; margin-top: 12px; min-height: 1em; }
+  #info { color: #8e8e93; font-size: 13px; margin-top: 18px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <svg id="sheep" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Zzz (schläft) -->
+    <g class="sleep-only zgroup">
+      <text class="zzz z1" x="300" y="120" font-size="30">z</text>
+      <text class="zzz z2" x="312" y="110" font-size="38">z</text>
+      <text class="zzz z3" x="322" y="100" font-size="46">Z</text>
+    </g>
+    <!-- Funkeln (wach) -->
+    <g class="awake-only">
+      <path class="spark s1" d="M60 90 l6 16 16 6 -16 6 -6 16 -6 -16 -16 -6 16 -6z"/>
+      <path class="spark s2" d="M330 70 l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5z"/>
+      <path class="spark s3" d="M345 300 l4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4z"/>
+    </g>
+    <g class="breathe">
+      <!-- Wolle -->
+      <g fill="#ffffff">
+        <circle cx="200" cy="120" r="58"/>
+        <circle cx="140" cy="140" r="50"/><circle cx="260" cy="140" r="50"/>
+        <circle cx="110" cy="195" r="44"/><circle cx="290" cy="195" r="44"/>
+        <circle cx="150" cy="95" r="38"/><circle cx="250" cy="95" r="38"/>
+        <circle cx="115" cy="255" r="36"/><circle cx="285" cy="255" r="36"/>
+      </g>
+      <!-- Ohren -->
+      <g class="sleep-only">
+        <ellipse cx="88" cy="250" rx="42" ry="20" fill="#5a4640" transform="rotate(25 88 250)"/>
+        <ellipse cx="92" cy="250" rx="28" ry="10" fill="#f4a3a8" transform="rotate(25 92 250)"/>
+        <ellipse cx="312" cy="250" rx="42" ry="20" fill="#5a4640" transform="rotate(-25 312 250)"/>
+        <ellipse cx="308" cy="250" rx="28" ry="10" fill="#f4a3a8" transform="rotate(-25 308 250)"/>
+      </g>
+      <g class="awake-only">
+        <ellipse cx="88" cy="215" rx="42" ry="20" fill="#5a4640" transform="rotate(-15 88 215)"/>
+        <ellipse cx="92" cy="215" rx="28" ry="10" fill="#f4a3a8" transform="rotate(-15 92 215)"/>
+        <ellipse cx="312" cy="215" rx="42" ry="20" fill="#5a4640" transform="rotate(15 312 215)"/>
+        <ellipse cx="308" cy="215" rx="28" ry="10" fill="#f4a3a8" transform="rotate(15 308 215)"/>
+      </g>
+      <!-- Gesicht -->
+      <ellipse cx="200" cy="245" rx="82" ry="98" fill="#5a4640"/>
+      <!-- Stirnlocke -->
+      <g fill="#ffffff">
+        <circle cx="168" cy="160" r="28"/><circle cx="200" cy="150" r="31"/><circle cx="232" cy="160" r="28"/>
+      </g>
+      <!-- Bäckchen -->
+      <ellipse cx="148" cy="285" rx="18" ry="11" fill="#ff8fa3" opacity=".7"/>
+      <ellipse cx="252" cy="285" rx="18" ry="11" fill="#ff8fa3" opacity=".7"/>
+
+      <!-- Augen schlafend -->
+      <g class="sleep-only" stroke="#fff4e6" stroke-width="6" stroke-linecap="round" fill="none">
+        <path d="M145 238 Q165 256 185 238"/>
+        <path d="M215 238 Q235 256 255 238"/>
+        <path d="M150 246 l-6 8 M165 251 v9 M180 246 l6 8" stroke-width="4"/>
+        <path d="M220 246 l-6 8 M235 251 v9 M250 246 l6 8" stroke-width="4"/>
+      </g>
+      <!-- Augen wach -->
+      <g class="awake-only">
+        <g class="blink">
+          <circle cx="165" cy="238" r="20" fill="#fff"/>
+          <circle cx="235" cy="238" r="20" fill="#fff"/>
+          <circle cx="168" cy="241" r="11" fill="#1e1612"/>
+          <circle cx="238" cy="241" r="11" fill="#1e1612"/>
+          <circle cx="172" cy="236" r="4" fill="#fff"/>
+          <circle cx="242" cy="236" r="4" fill="#fff"/>
+        </g>
+      </g>
+
+      <!-- Nase -->
+      <ellipse cx="200" cy="282" rx="15" ry="10" fill="#2e2420"/>
+      <!-- Mund -->
+      <path class="sleep-only" d="M188 306 Q200 314 212 306" stroke="#2e2420" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <g class="awake-only">
+        <path d="M172 302 Q200 336 228 302 Z" fill="#2e2420"/>
+        <path d="M186 316 Q200 330 214 316 Q200 322 186 316Z" fill="#ff8fa3"/>
+      </g>
+      <!-- Weihnachtsmütze -->
+      <g class="hat">
+        <path d="M128 116 C140 50 200 20 262 28 C312 34 338 66 344 106 L326 110 C318 84 302 68 282 68 C286 84 284 100 280 114 Z" fill="#b5121b"/>
+        <path d="M150 112 C162 66 206 40 250 40 C226 52 196 80 184 112 Z" fill="#d8282f" opacity=".85"/>
+        <circle cx="336" cy="114" r="17" fill="#fff"/>
+        <g fill="#fff" transform="rotate(-4 200 118)">
+          <rect x="112" y="104" width="178" height="30" rx="15"/>
+          <circle cx="124" cy="119" r="16"/><circle cx="156" cy="116" r="16"/><circle cx="190" cy="115" r="16"/>
+          <circle cx="224" cy="115" r="16"/><circle cx="258" cy="116" r="16"/><circle cx="282" cy="119" r="15"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<div id="clock">--:--</div>
+<div id="hint">Einstellungen: Uhrzeit 2 Sekunden gedrückt halten</div>
+
+<div id="settings">
+  <h1>Aufstehampel · Einstellungen</h1>
+  <div class="grid">
+    <div class="row"><label>Aufstehzeit<small>Bildschirm wird grün, Schaf ist wach</small></label><input type="time" id="wake"></div>
+    <div class="row"><label>Rot ab<small>voll rot, Schaf schläft</small></label><input type="time" id="red"></div>
+    <div class="row"><label>Einblenden ab<small>Rot wird langsam heller</small></label><input type="time" id="fade"></div>
+    <div class="row"><label>Grün bis<small>danach wieder schwarz</small></label><input type="time" id="end"></div>
+    <div class="row"><label>Wochenende anders<small>Sa + So: alles verschiebt sich</small></label><input type="checkbox" id="weOn"></div>
+    <div class="row"><label>Aufstehzeit Wochenende</label><input type="time" id="weWake"></div>
+    <div class="row"><label>Weihnachtsmütze<small>Schaf trägt eine Zipfelmütze</small></label><input type="checkbox" id="hatOn"></div>
+    <div class="row"><label>Helligkeit Ampel<small id="brightVal"></small></label><input type="range" id="bright" min="5" max="100" step="5"></div>
+    <div class="row"><label>Helligkeit Uhr<small id="clockVal"></small></label><input type="range" id="clockB" min="0" max="80" step="5"></div>
+  </div>
+  <h2>Babyphone</h2>
+  <div class="grid">
+    <div class="row"><label>Babyphone eingerichtet<small id="bpStatus"><span class="dot"></span>aus</small></label><input type="checkbox" id="bpOn"></div>
+    <div class="row"><label>Babyphone aktiv<small>Mikrofon, Kamera, Alarm – auch per Eltern-App schaltbar</small></label><input type="checkbox" id="bpActive"></div>
+    <div class="row"><label>Kamera<small>Display zeigt zum Kind = vorne</small></label>
+      <select id="cam"><option value="user">vorne</option><option value="environment">hinten</option><option value="none">kein Video</option></select></div>
+    <div class="row full"><label>Alarm-Schwelle <span id="thrVal"></span><small>Grün = jetzt gemessener Pegel, orange = Schwelle. Alarm, wenn der Pegel 1,5 Sek. drüber bleibt.</small></label>
+      <input type="range" id="thr" min="10" max="95" step="1" style="width:100%">
+      <div class="meter"><i id="lvl"></i><b id="thrMark"></b></div>
+      <small id="bpDiag" style="color:#8e8e93;margin-top:6px">Diagnose: –</small></div>
+    <div class="row"><label>Pause nach Alarm<small>so lange kein neuer Alarm</small></label>
+      <select id="cool"><option value="30">30 Sek.</option><option value="45">45 Sek.</option><option value="60">1 Min.</option><option value="90">1,5 Min.</option><option value="120">2 Min.</option></select></div>
+    <div class="row"><label>Ton-Clip bei Alarm<small id="clipTxt">Alarm kommt als eine Nachricht: 10 Sek. Ton + Text (ca. 10 Sek. später)</small></label><input type="checkbox" id="clipOn"></div>
+    <div class="row"><label>Telegram Bot-Token<small>von @BotFather</small></label><input type="text" id="tgToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456:ABC…"></div>
+    <div class="row"><label>Telegram Chat-ID<small>Knopf «Chat-ID finden»</small></label><input type="text" id="tgChat" autocomplete="off" inputmode="numeric" placeholder="z. B. 12345678"></div>
+    <div class="row full"><label>Link für die Eltern-Ansicht<small>Funktioniert nur im gleichen WLAN. «Neuer Code» sperrt alte Links.</small></label>
+      <div class="mono" id="parentLink"></div></div>
+  </div>
+  <div class="btns">
+    <button id="tgFind">Chat-ID finden</button>
+    <button id="tgTest">Testnachricht senden</button>
+    <button id="copyLink">Link kopieren</button>
+    <button id="newCode">Neuer Code</button>
+  </div>
+  <div id="bpMsg" style="color:#8e8e93;margin-top:10px;min-height:1em"></div>
+  <div id="err"></div>
+  <div class="btns">
+    <button class="primary" id="save">Speichern</button>
+    <button id="cancel">Abbrechen</button>
+    <button data-demo="fade">Vorschau Einblenden</button>
+    <button data-demo="red">Vorschau Rot</button>
+    <button data-demo="green">Vorschau Grün</button>
+  </div>
+  <div id="info">
+    Tipp fürs iPhone: Display-Helligkeit im Kontrollzentrum ganz runter, «Automatische Sperre» auf «Nie», True Tone/Night Shift nach Geschmack.
+    Mit «Geführter Zugriff» (Bedienungshilfen) kann dein Sohn die App nicht verlassen.<br><br>
+    Telegram einrichten: In Telegram @BotFather öffnen → /newbot → Token hier eintragen. Dann deinem neuen Bot eine beliebige Nachricht schreiben und hier «Chat-ID finden» tippen. Für Familie: Bot in eine Gruppe aufnehmen und dort etwas schreiben.
+  </div>
+</div>
+<div id="bpTap">Babyphone: einmal tippen zum Starten</div>
+
+<script src="local-only.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
+<script>
+(function () {
+  const DEF = { wake: "06:00", red: "05:00", fade: "04:00", end: "08:00", weOn: false, weWake: "07:00", bright: 40, clockB: 25, hatOn: true,
+                bpOn: false, bpActive: true, cam: "user", thr: 55, coolS: 60, tgToken: "", tgChat: "", code: "", clipOn: true };
+  let cfg = Object.assign({}, DEF);
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem("aufstehampel") || "{}")); } catch (e) {}
+  const store = () => { try { localStorage.setItem("aufstehampel", JSON.stringify(cfg)); } catch (e) {} };
+  function makeCode() {
+    const a = "abcdefghijkmnpqrstuvwxyz23456789", r = new Uint32Array(12); crypto.getRandomValues(r);
+    let s = "schaf-"; r.forEach(x => s += a[x % a.length]); return s;
+  }
+  if (!cfg.code) { cfg.code = makeCode(); store(); }
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), clock = $("clock"), settings = $("settings");
+  const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const pad = n => String(n).padStart(2, "0");
+  let demo = null, demoUntil = 0;
+
+  function phase(now) {
+    if (demo && Date.now() < demoUntil) {
+      if (demo === "fade") return { kind: "red", level: ((Date.now() % 8000) / 8000) };
+      return { kind: demo, level: 1 };
+    }
+    demo = null;
+    const day = now.getDay();
+    const shift = (cfg.weOn && (day === 0 || day === 6)) ? toMin(cfg.weWake) - toMin(cfg.wake) : 0;
+    const m = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    const fade = toMin(cfg.fade) + shift, red = toMin(cfg.red) + shift,
+          wake = toMin(cfg.wake) + shift, end = toMin(cfg.end) + shift;
+    if (m >= wake && m < end) return { kind: "green", level: 1 };
+    if (m >= red && m < wake) return { kind: "red", level: 1 };
+    if (m >= fade && m < red) return { kind: "red", level: (m - fade) / Math.max(1, red - fade) };
+    return { kind: "night", level: 0 };
+  }
+
+  function tick() {
+    const now = new Date();
+    clock.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    const p = phase(now);
+    stage.classList.toggle("green", p.kind === "green");
+    stage.classList.toggle("xmas", !!cfg.hatOn);
+    // sanfte Kurve, damit das Rot unten sehr langsam beginnt
+    const lvl = p.kind === "night" ? 0 : Math.pow(p.level, 1.6);
+    document.documentElement.style.setProperty("--stage", (lvl * cfg.bright / 100).toFixed(3));
+    document.documentElement.style.setProperty("--clock", (cfg.clockB / 100).toFixed(2));
+  }
+  tick(); setInterval(tick, 1000);
+
+  // Hinweis kurz zeigen
+  setTimeout(() => { $("hint").style.opacity = 0; }, 6000);
+
+  // Bildschirm wach halten (wo unterstützt)
+  let lock = null;
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => lock = null); } } catch (e) {}
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+  document.addEventListener("touchend", keepAwake, { passive: true });
+
+  // Einstellungen: lange auf die Uhr drücken
+  let pressT = null;
+  const startPress = e => { e.preventDefault(); pressT = setTimeout(openSettings, 2000); };
+  const endPress = () => clearTimeout(pressT);
+  clock.addEventListener("touchstart", startPress, { passive: false });
+  clock.addEventListener("touchend", endPress); clock.addEventListener("touchcancel", endPress);
+  clock.addEventListener("mousedown", startPress); clock.addEventListener("mouseup", endPress); clock.addEventListener("mouseleave", endPress);
+
+  function fill() {
+    ["wake", "red", "fade", "end", "weWake"].forEach(k => $(k).value = cfg[k]);
+    $("weOn").checked = !!cfg.weOn;
+    $("hatOn").checked = !!cfg.hatOn;
+    $("bpOn").checked = !!cfg.bpOn; $("clipOn").checked = !!cfg.clipOn; $("bpActive").checked = !!cfg.bpActive; $("cam").value = cfg.cam; $("thr").value = cfg.thr; $("cool").value = String(cfg.coolS);
+    $("tgToken").value = cfg.tgToken; $("tgChat").value = cfg.tgChat;
+    $("parentLink").textContent = parentURL(); $("bpMsg").textContent = "";
+    if (!B.running) $("lvl").style.width = "0";
+    $("bright").value = cfg.bright; $("clockB").value = cfg.clockB;
+    labels();
+  }
+  function labels() {
+    $("brightVal").textContent = $("bright").value + " %"; $("clockVal").textContent = $("clockB").value + " %";
+    $("thrVal").textContent = "(" + $("thr").value + ")"; $("thrMark").style.left = $("thr").value + "%";
+  }
+  $("bright").oninput = labels; $("clockB").oninput = labels; $("thr").oninput = labels;
+
+  function openSettings() { fill(); $("err").textContent = ""; settings.classList.add("open"); }
+  function closeSettings() { settings.classList.remove("open"); }
+
+  // Aufstehzeit ändern -> Rot/Einblenden/Ende verschieben sich mit
+  let lastWake = null;
+  $("wake").addEventListener("focus", () => lastWake = $("wake").value);
+  $("wake").addEventListener("change", () => {
+    if (!lastWake || !$("wake").value) return;
+    const d = toMin($("wake").value) - toMin(lastWake);
+    ["red", "fade", "end"].forEach(k => {
+      let v = (toMin($(k).value) + d + 1440) % 1440;
+      $(k).value = pad(Math.floor(v / 60)) + ":" + pad(v % 60);
+    });
+    lastWake = $("wake").value;
+  });
+
+  $("save").onclick = () => {
+    const n = {
+      wake: $("wake").value, red: $("red").value, fade: $("fade").value, end: $("end").value,
+      weOn: $("weOn").checked, hatOn: $("hatOn").checked, weWake: $("weWake").value,
+      bright: +$("bright").value, clockB: +$("clockB").value,
+      bpOn: $("bpOn").checked, clipOn: $("clipOn").checked, bpActive: $("bpActive").checked, cam: $("cam").value, thr: +$("thr").value, coolS: +$("cool").value,
+      tgToken: $("tgToken").value.trim(), tgChat: $("tgChat").value.trim(), code: cfg.code
+    };
+    if ([n.wake, n.red, n.fade, n.end, n.weWake].some(v => !v)) { $("err").textContent = "Bitte alle Zeiten ausfüllen."; return; }
+    if (!(toMin(n.fade) <= toMin(n.red) && toMin(n.red) <= toMin(n.wake) && toMin(n.wake) < toMin(n.end))) {
+      $("err").textContent = "Reihenfolge muss sein: Einblenden ≤ Rot ≤ Aufstehzeit < Grün bis."; return;
+    }
+    const camChanged = n.cam !== cfg.cam;
+    cfg = n; store();
+    closeSettings(); tick();
+    bpApply(camChanged);
+  };
+  $("cancel").onclick = closeSettings;
+  document.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => {
+    demo = b.dataset.demo; demoUntil = Date.now() + 10000; closeSettings(); tick();
+    clearInterval(window._demoT); window._demoT = setInterval(tick, 100);
+    setTimeout(() => clearInterval(window._demoT), 10200);
+  });
+
+  /* ---------- Babyphone ----------
+     peer  = lokale Steuerung (Eltern-App verbindet sich im WLAN), läuft solange "eingerichtet"
+     media = Mikrofon/Kamera/Alarm, läuft solange "aktiv"                                  */
+  const B = { running: false, stream: null, ctx: null, an: null, buf: null, flt: false, timer: null,
+              peer: null, peerT: null, conns: new Set(), calls: new Set(), sendT: null,
+              level: 0, above: 0, lastAlarm: 0, flatSince: 0, lastLost: 0, starting: false };
+  function parentURL() { return new URL("eltern.html#" + cfg.code, location.href).href; }
+  function timeStr() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function setStatus(cls, txt) {
+    const s = $("bpStatus"); s.textContent = "";
+    const d = document.createElement("span"); d.className = "dot " + cls; s.append(d, document.createTextNode(txt));
+  }
+  const msg = t => $("bpMsg").textContent = t;
+  function statusText() {
+    if (!cfg.bpOn) return ["", "aus"];
+    const p = B.peer && B.peer.open ? "Eltern-App erreichbar" : "Eltern-App nicht erreichbar";
+    return cfg.bpActive ? (B.running ? ["on", "aktiv · " + p] : ["warn", "startet …"]) : ["warn", "pausiert · " + p];
+  }
+  const refresh = () => { const [c, t] = statusText(); setStatus(c, t); };
+
+  async function tg(text, token, chat) {
+    if (!token || !chat) return { ok: false, msg: "Bot-Token oder Chat-ID fehlt" };
+    const url = "https://api.telegram.org/bot" + token + "/sendMessage";
+    const body = () => new URLSearchParams({ chat_id: chat, text });
+    try { const r = await fetch(url, { method: "POST", body: body() }); const j = await r.json(); return { ok: !!j.ok, msg: j.description || "" }; }
+    catch (e) {
+      try { await fetch(url, { method: "POST", body: body(), mode: "no-cors" }); return { ok: true, msg: "abgeschickt (Antwort nicht lesbar)" }; }
+      catch (e2) { return { ok: false, msg: "keine Internetverbindung?" }; }
+    }
+  }
+
+  /* --- Mikrofon / Kamera / Alarm --- */
+  async function mediaStart() {
+    if (B.running || B.starting) return;
+    B.starting = true; refresh();
+    try {
+      const video = cfg.cam === "none" ? false : { facingMode: cfg.cam, width: { ideal: 640 }, height: { ideal: 480 } };
+      B.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video });
+    } catch (e) {
+      B.starting = false; setStatus("err", "kein Zugriff auf Mikrofon/Kamera"); $("bpTap").style.display = "block"; return;
+    }
+    B.starting = false;
+    if (!cfg.bpOn || !cfg.bpActive) { B.stream.getTracks().forEach(t => t.stop()); B.stream = null; return; }
+    B.stream.getTracks().forEach(t => t.addEventListener("ended", () => bpLost("Mikrofon oder Kamera wurde beendet")));
+    const AC = window.AudioContext || window.webkitAudioContext;
+    B.ctx = new AC(); B.ctx.resume().catch(() => {});
+    const src = B.ctx.createMediaStreamSource(B.stream);
+    B.an = B.ctx.createAnalyser(); B.an.fftSize = 2048; src.connect(B.an);
+    // Safari/iOS rechnet nur Knoten durch, die am Ausgang hängen -> stumm (Lautstärke 0) anschliessen
+    const mute = B.ctx.createGain(); mute.gain.value = 0; B.an.connect(mute); mute.connect(B.ctx.destination);
+    B.flt = typeof B.an.getFloatTimeDomainData === "function";
+    B.buf = B.flt ? new Float32Array(B.an.fftSize) : new Uint8Array(B.an.fftSize);
+    B.flatSince = 0; B.above = 0; B.running = true; B.graceUntil = B.autoRestart ? 0 : Date.now() + 30000; B.autoRestart = false;
+    B.timer = setInterval(bpTick, 100);
+    refresh(); broadcast();
+  }
+
+  function mediaStop() {
+    clearInterval(B.timer);
+    B.calls.forEach(c => { try { c.close(); } catch (e) {} }); B.calls.clear();
+    if (B.stream) B.stream.getTracks().forEach(t => t.stop());
+    if (B.ctx) B.ctx.close().catch(() => {});
+    Object.assign(B, { running: false, stream: null, ctx: null, level: 0 });
+    $("bpTap").style.display = "none"; $("lvl").style.width = "0";
+    refresh(); broadcast();
+  }
+
+  function bpTick() {
+    if (B.ctx.state !== "running") {             // iOS braucht evtl. einen Tipp, bevor Audio läuft
+      $("bpTap").style.display = "block"; B.ctx.resume().catch(() => {});
+      $("bpDiag").textContent = "Diagnose: Audio " + B.ctx.state + " – einmal auf den Bildschirm tippen"; return;
+    }
+    $("bpTap").style.display = "none";
+    let sum = 0, flat = true;
+    if (B.flt) { B.an.getFloatTimeDomainData(B.buf); for (const v of B.buf) { sum += v * v; if (v !== 0) flat = false; } }
+    else { B.an.getByteTimeDomainData(B.buf); flat = false; for (const b of B.buf) { const v = (b - 128) / 128; sum += v * v; } }
+    const db = 20 * Math.log10(Math.sqrt(sum / B.buf.length) + 1e-7);
+    const lvl = Math.max(0, Math.min(100, (db + 75) / 65 * 100));
+    B.level = B.level * 0.6 + lvl * 0.4;
+    $("lvl").style.width = B.level.toFixed(0) + "%";
+    const tr = B.stream.getAudioTracks()[0];
+    $("bpDiag").textContent = "Diagnose: Audio läuft · Mikrofon " + (tr ? (tr.muted ? "stumm (iOS)" : tr.readyState) : "fehlt")
+      + " · " + (flat ? "kein Signal" : "Signal ok, " + db.toFixed(0) + " dB") + (Date.now() < B.graceUntil ? " · Ruhezeit" : "");
+
+    const now = Date.now();
+    B.above = B.level >= cfg.thr ? B.above + 100 : Math.max(0, B.above - 50);
+    if (now < B.graceUntil) B.above = 0;           // 30 s nach dem Einschalten: Zeit, den Raum zu verlassen
+    if (B.above >= 1500 && now - B.lastAlarm > (cfg.coolS || 60) * 1000 && !clipBusy) {
+      B.lastAlarm = now; B.above = 0;
+      const text = "👶 Geräusch im Kinderzimmer (" + timeStr() + ")\nLive-Bild (nur im WLAN): " + parentURL();
+      if (!(cfg.clipOn && recordClip(text))) tg(text, cfg.tgToken, cfg.tgChat);
+    }
+    if (flat) { if (!B.flatSince) B.flatSince = now; else if (now - B.flatSince > 60000) bpLost("Mikrofon liefert keinen Ton mehr"); }
+    else B.flatSince = 0;
+  }
+
+  /* --- 10-Sekunden-Tonclip an Telegram --- */
+  const CLIP_TYPES = ["audio/mp4", "audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"];
+  function clipType() {
+    if (!window.MediaRecorder) return null;
+    if (!MediaRecorder.isTypeSupported) return "";
+    return CLIP_TYPES.find(t => MediaRecorder.isTypeSupported(t)) || "";
+  }
+  if (clipType() === null) $("clipTxt").textContent = "von diesem iPhone nicht unterstützt (iOS 14.3 nötig)";
+  let clipBusy = false;
+  function recordClip(text) {          // true = Aufnahme läuft, Nachricht kommt mit dem Clip
+    const type = clipType();
+    if (type === null || clipBusy || !B.stream || !cfg.tgToken || !cfg.tgChat) return false;
+    const tracks = B.stream.getAudioTracks(); if (!tracks.length) return false;
+    let rec;
+    try { rec = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); }
+    catch (e) { return false; }
+    clipBusy = true;
+    const parts = [], when = timeStr();
+    rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+    rec.onstop = () => {
+      clipBusy = false;
+      const mime = rec.mimeType || type || "audio/mp4";
+      const blob = new Blob(parts, { type: mime });
+      if (blob.size < 1000) { tg(text, cfg.tgToken, cfg.tgChat); return; }
+      let method = "sendDocument", field = "document", ext = "webm";
+      if (mime.includes("mp4")) { method = "sendAudio"; field = "audio"; ext = "m4a"; }
+      else if (mime.includes("ogg")) { method = "sendVoice"; field = "voice"; ext = "ogg"; }
+      const fd = new FormData();
+      fd.append("chat_id", cfg.tgChat);
+      fd.append("caption", text);
+      if (method === "sendAudio") { fd.append("title", "Kinderzimmer " + when); fd.append("performer", "Babyphone"); }
+      fd.append(field, blob, "kinderzimmer-" + when.replace(":", "") + "." + ext);
+      const url = "https://api.telegram.org/bot" + cfg.tgToken + "/" + method;
+      fetch(url, { method: "POST", body: fd })
+        .then(r => r.json()).then(j => { if (!j.ok) tg(text, cfg.tgToken, cfg.tgChat); })   // Clip abgelehnt: wenigstens Text
+        .catch(() => fetch(url, { method: "POST", body: fd, mode: "no-cors" }).catch(() => tg(text, cfg.tgToken, cfg.tgChat)));
+    };
+    try { rec.start(1000); } catch (e) { clipBusy = false; return false; }
+    setTimeout(() => { try { rec.state !== "inactive" && rec.stop(); } catch (e) { clipBusy = false; } }, 10000);
+    return true;
+  }
+
+  function bpLost(reason) {
+    if (!B.running) return;
+    const now = Date.now();
+    if (now - B.lastLost > 30 * 60000) {
+      B.lastLost = now;
+      tg("⚠️ Babyphone: " + reason + " (" + timeStr() + "). Ich starte neu – bitte kurz nachsehen.", cfg.tgToken, cfg.tgChat);
+    }
+    mediaStop(); setStatus("err", reason + " – Neustart …"); B.autoRestart = true;
+    setTimeout(() => { if (cfg.bpOn && cfg.bpActive) mediaStart(); }, 5000);
+  }
+
+  /* --- lokale Verbindung zur Eltern-App --- */
+  function stateMsg() { return { t: "state", active: !!cfg.bpActive, running: B.running, thr: cfg.thr }; }
+  function broadcast() { B.conns.forEach(c => { try { c.open && c.send(stateMsg()); } catch (e) {} }); }
+
+  function peerStart() {
+    if (!cfg.bpOn || (B.peer && !B.peer.destroyed)) return;
+    if (!window.Peer) { B.peerT = setTimeout(peerStart, 1000); refresh(); return; }
+    const p = new Peer(cfg.code, { config: window.LOCAL_ONLY ? window.LOCAL_ONLY.ICE : { iceServers: [] } });
+    B.peer = p;
+    const retry = ms => { if (!p.destroyed) p.destroy(); if (B.peer === p) B.peer = null; refresh(); B.peerT = setTimeout(peerStart, ms); };
+    p.on("open", refresh);
+    p.on("call", call => {
+      if (!B.stream) { call.close(); return; }           // pausiert: kein Bild
+      B.calls.add(call); call.on("close", () => B.calls.delete(call));
+      call.answer(B.stream);
+    });
+    p.on("connection", conn => {
+      conn.on("open", () => { B.conns.add(conn); conn.send(stateMsg()); });
+      conn.on("close", () => B.conns.delete(conn));
+      conn.on("error", () => B.conns.delete(conn));
+      conn.on("data", d => {
+        if (!d || d.t !== "set") return;
+        let camRestart = false;
+        if (typeof d.active === "boolean") cfg.bpActive = d.active;
+        if (typeof d.thr === "number" && d.thr >= 5 && d.thr <= 95) cfg.thr = Math.round(d.thr);
+        store(); bpApply(camRestart); broadcast();
+      });
+    });
+    p.on("disconnected", () => setTimeout(() => { if (!p.destroyed && B.peer === p) p.reconnect(); }, 3000));
+    p.on("error", e => {
+      if (B.peer !== p) return;
+      if (e.type === "unavailable-id") retry(8000);
+      else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) retry(10000);
+    });
+    if (!B.sendT) B.sendT = setInterval(() => {        // Pegel 4x pro Sekunde an verbundene Eltern-Apps
+      if (!B.conns.size) return;
+      const m = { t: "lvl", v: Math.round(B.level), running: B.running, audio: B.ctx ? B.ctx.state : "none" };
+      B.conns.forEach(c => { try { c.open && c.send(m); } catch (e) {} });
+    }, 250);
+  }
+  function peerStop() {
+    clearTimeout(B.peerT);
+    if (B.peer && !B.peer.destroyed) B.peer.destroy();
+    B.peer = null; B.conns.clear();
+  }
+
+  function bpApply(camChanged) {
+    if (!cfg.bpOn) { mediaStop(); peerStop(); refresh(); return; }
+    peerStart();
+    if (cfg.bpActive) { if (camChanged && B.running) mediaStop(); mediaStart(); }
+    else mediaStop();
+    refresh();
+  }
+
+  bpApply(false);
+  document.addEventListener("touchend", () => {
+    if (settings.classList.contains("open")) return;
+    if (B.ctx) B.ctx.resume().catch(() => {});
+    if (cfg.bpOn && cfg.bpActive && !B.running) mediaStart();
+  }, { passive: true });
+
+  $("tgFind").onclick = async () => {
+    const t = $("tgToken").value.trim(); if (!t) { msg("Zuerst den Bot-Token eintragen."); return; }
+    msg("Suche …");
+    try {
+      const j = await (await fetch("https://api.telegram.org/bot" + t + "/getUpdates")).json();
+      if (!j.ok) { msg("Telegram meldet: " + (j.description || "Fehler")); return; }
+      const chats = j.result.map(u => (u.message || u.channel_post || u.my_chat_member || {}).chat).filter(Boolean);
+      if (!chats.length) { msg("Noch keine Nachricht gefunden. Schreib deinem Bot etwas und tippe nochmal."); return; }
+      const c = chats[chats.length - 1]; $("tgChat").value = c.id;
+      msg("Gefunden: " + (c.title || c.first_name || "") + " (" + c.id + "). Jetzt Testnachricht senden.");
+    } catch (e) { msg("Telegram nicht erreichbar. Im Browser api.telegram.org/bot<TOKEN>/getUpdates öffnen und die Zahl bei \"chat\":{\"id\": abschreiben."); }
+  };
+  $("tgTest").onclick = async () => {
+    msg("Sende …");
+    const r = await tg("✅ Testnachricht von der Aufstehampel\nLive-Bild (nur im WLAN): " + parentURL(), $("tgToken").value.trim(), $("tgChat").value.trim());
+    msg(r.ok ? "Gesendet " + r.msg + " – schau in Telegram." : "Nicht gesendet: " + r.msg);
+  };
+  $("copyLink").onclick = async () => {
+    try { await navigator.clipboard.writeText(parentURL()); msg("Link kopiert."); } catch (e) { msg("Kopieren nicht möglich – Link oben markieren."); }
+  };
+  $("newCode").onclick = () => {
+    cfg.code = makeCode(); store(); $("parentLink").textContent = parentURL();
+    msg("Neuer Code gespeichert. Alte Links funktionieren nicht mehr.");
+    if (cfg.bpOn) { peerStop(); peerStart(); }
+  };
+})();
+</script>
+</body>
+</html>
